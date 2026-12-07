@@ -28,7 +28,7 @@ It moves the timer cleanup in `begin_new_exec()` to immediately after
 `posix_cpu_timers_exit()` is still called after `unshare_files()` /
 `set_mm_exe_file()`.
 
-This repository contains a port of the public timer LPE to two GT6T kernel
+This repository contains a port of the public timer LPE to three GT6T kernel
 builds. The binary auto-selects the correct profile from `uname -r`.
 
 ---
@@ -39,12 +39,13 @@ builds. The binary auto-selects the correct profile from `uname -r`.
 |---|---|---|---|
 | `gt6t .1200` | `6.1.141-android14-11-o-gf61012bbfa24` | 4K | vulnerable |
 | `gt6t .1310` | `6.1.157-android14-11-o-g00d81d97d759` | 4K | vulnerable at time of writing |
+| `gt6t .1320` | `6.1.157-android14-11-o-g81a959b30460` | 4K | vulnerable at time of writing |
 
-Both profiles were verified by disassembly against the corresponding
+All three profiles were verified by disassembly against the corresponding
 `vmlinux-to-elf` recovery of the shipped `boot.img` kernel.
 
-If the kernel release does not match either profile, the binary prints the
-supported list and exits without touching the kernel.
+If the kernel release does not match any of these profiles, the binary prints
+the supported list and exits without touching the kernel.
 
 ---
 
@@ -55,11 +56,13 @@ supported list and exits without touching the kernel.
 ├── README.md
 ├── LICENSE
 └── timer/
-    └── gt6t_1310.c
+    ├── gt6t_1310.c
+    └── gt6t_1320.c
 ```
 
-`gt6t_1310.c` is the complete PoC. It contains both the 1200 and 1310
-profiles and selects one at runtime.
+`gt6t_1320.c` is the current complete PoC. It contains the 1200, 1310 and 1320
+profiles and selects one at runtime. `gt6t_1310.c` is kept as the previous
+dual-profile (1200/1310) source.
 
 ---
 
@@ -72,7 +75,7 @@ pthreads. Build it with the Android NDK clang for AArch64:
 $NDK/toolchains/llvm/prebuilt/<host>/bin/clang \
   --target=aarch64-linux-android21 \
   -O2 -Wall -Wno-unused-result -pthread \
-  timer/gt6t_1310.c -o gt6t_1310
+  timer/gt6t_1320.c -o gt6t_1320
 ```
 
 Example on Windows:
@@ -81,7 +84,7 @@ Example on Windows:
 & "$NDK\toolchains\llvm\prebuilt\windows-x86_64\bin\clang.exe" `
   --target=aarch64-linux-android21 `
   -O2 -Wall -Wno-unused-result -pthread `
-  timer\gt6t_1310.c -o gt6t_1310
+  timer\gt6t_1320.c -o gt6t_1320
 ```
 
 The result is an AArch64 PIE. No root is needed to build it.
@@ -95,20 +98,20 @@ Push the binary and run it as the **shell** user (`uid 2000`,
 domain can access. Do not run it via `adb root`.
 
 ```bash
-adb push gt6t_1310 /data/local/tmp/gt6t_1310
-adb shell chmod 755 /data/local/tmp/gt6t_1310
+adb push gt6t_1320 /data/local/tmp/gt6t_1320
+adb shell chmod 755 /data/local/tmp/gt6t_1320
 
 # Safe probe: detect kernel, print profile, no writes
-adb shell /data/local/tmp/gt6t_1310 target
+adb shell /data/local/tmp/gt6t_1320 target
 
 # Full fake-cred + KernelSU late-load chain
-adb shell /data/local/tmp/gt6t_1310 fake
+adb shell /data/local/tmp/gt6t_1320 fake
 ```
 
 For the `fake` mode, prefer running it detached so the shell returns:
 
 ```bash
-adb shell "nohup /data/local/tmp/gt6t_1310 fake \
+adb shell "nohup /data/local/tmp/gt6t_1320 fake \
   > /data/local/tmp/gt6t_fake.log 2>&1 &"
 adb shell tail -f /data/local/tmp/gt6t_fake.log
 ```
@@ -133,6 +136,19 @@ The exploit also writes its log to `/data/local/tmp/timer_last.log`.
 ---
 
 ## Expected output
+
+### `target` on 1320
+
+```
+[+] device=... kernel=6.1.157-android14-11-o-g81a959b30460
+[+] pagesize=4096 profile=gt6t-1320 timer_site=0xffffffc00842aa28 copy_process=0x4e824
+target=gt6t-1320
+device=...
+kernel=6.1.157-android14-11-o-g81a959b30460
+pagesize=4096
+profile=gt6t-1320
+timer_site=0xffffffc00842aa28
+```
 
 ### `target` on 1310
 
@@ -192,8 +208,9 @@ The write primitive is data-only; it does not call a function pointer, so
 - Use only on hardware you own or are explicitly authorized to modify.
 
 
+
 ## Common Errors
-- **Base calibration failed** = restart the device and retry dont do fake again and again as that causes kernel panic
+- **Base calibration failed** = restart the device and retry , dont do fake again as it can cause kerenl panic and a OS crash 
 
 ---
 
@@ -224,6 +241,7 @@ This port would not exist without the following work:
   the timer LPE port this repository is based on come from his work. (repo removed/private now, his work was one of the most initial ones here though)
 - **TimerRoot / aurora port** — the timer LPE port and the KernelSU late-load
   chain.
+- **zenrgit** — GT6T `.1320` profile offsets only (ported from this repo).
 - **[Rikka](https://github.com/RikkaApps/Shizuku)** — Shizuku and Shizuku-API
   (Apache-2.0), which provide the shell-uid execution environment.
 - **KernelSU / KernelSU-Next** — the late-load root module path (GPL-2.0).
@@ -250,6 +268,7 @@ MIT License
 Copyright (c) 2026 YuKongA
 Copyright (c) 2026 kpgc10kai
 Copyright (c) 2026 BROxKEN
+Copyright (c) 2026 zenrgit
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
